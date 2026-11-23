@@ -302,9 +302,44 @@ def fetch():
     figures(out, prefix="")
 
 
+def fetch_all():
+    """Collect every finished run (one result file + figures per backend). Gate counts and qubit
+    layouts come from the circuits actually submitted (read back from the job), not a re-transpile."""
+    from qiskit_ibm_runtime import QiskitRuntimeService
+    service = QiskitRuntimeService()
+    for run in _runs():
+        jobs = {k: service.job(j) for k, j in run["job_ids"].items()}
+        if any(str(j.status()) != "DONE" for j in jobs.values()):
+            print(f"{run['backend']}: not finished ({ {k: str(j.status()) for k, j in jobs.items()} })")
+            continue
+        backend = service.backend(run["backend"])
+        E = experiments()
+        sup = [e for e in E if SUPPRESSED(e)]
+        for key, group in (("plain", E), ("suppressed", sup)):
+            isa = [pub[0] if isinstance(pub, (tuple, list)) else pub.circuit for pub in jobs[key].inputs["pubs"]]
+            assert len(isa) == len(group), f"{key}: {len(isa)} submitted circuits vs {len(group)} expected"
+            for e, t in zip(group, isa):
+                ops = t.count_ops()
+                e["two_qubit_gates"] = sum(v for g, v in ops.items() if g in ("cz", "cx", "ecr"))
+                e["depth"] = t.depth()
+                e["layout"] = list(t.layout.final_index_layout()) if t.layout else None
+        out = collect(backend, E, jobs["plain"].result(), jobs["suppressed"].result(), run["job_ids"], "IBM hardware")
+        out["submitted"] = run["submitted"]
+        out["qpu_seconds"] = {}
+        for k, j in jobs.items():
+            try:
+                out["qpu_seconds"][k] = j.usage()
+            except Exception:
+                out["qpu_seconds"][k] = None
+        summary(out)
+        save(out, RESULTS / f"hardware_{run['backend']}.json")
+        from experiments.hardware_figures import figures
+        figures(out, prefix=f"{run['backend']}_")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "rehearse"
     if cmd == "submit":
         submit(sys.argv[2] if len(sys.argv) > 2 else None)   # e.g. submit ibm_kingston
     else:
-        {"rehearse": rehearse, "fetch": fetch}[cmd]()
+        {"rehearse": rehearse, "fetch": fetch, "fetch_all": fetch_all}[cmd]()
