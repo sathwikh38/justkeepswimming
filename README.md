@@ -1,4 +1,5 @@
 # Just Keep Swimming
+# Authors: @taengerine, @sathwikh38
 
 A lost rescue robot, with no GPS, works out where it is and finds its way back home. It has a map of the building and uses what it senses around it to locate itself on the map and find a route home using Grover's Search Algorithm.
 
