@@ -26,7 +26,7 @@ cases = [("demo", DEMO_STARTS, DEMO_HOME, "#2a7fb8"),
 
 
 def run(starts, home, k):
-    qc = plan_search_circuit(G, starts, home, k)
+    qc = plan_search_circuit(G, starts, home, k, honest=True)
     return sim.run(transpile(qc, sim), shots=SHOTS, seed_simulator=5).result().get_counts()
 
 
