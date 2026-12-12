@@ -1,0 +1,277 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,braket}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{quantikz2}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{}{0pt}{}
+\titleformat{\subsection}{\normalsize\bfseries}{}{0pt}{}
+\titleformat{\paragraph}[runin]{\normalsize\bfseries}{}{0pt}{}[.]
+\titlespacing*{\section}{0pt}{12pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{2pt}
+\titlespacing*{\paragraph}{0pt}{6pt}{0.5em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.1}
+\raggedbottom
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+
+\title{\vspace{-3.7em}\textbf{The Kidnapped Robot Problem Solved with Grover's Algorithm}}
+\author{Sathwik Harapanahalli \and Taerin Kim \and \href{https://github.com/sathwikh38/justkeepswimming}{\small\texttt{github.com/sathwikh38/justkeepswimming}}}
+\date{}
+
+
+\begin{document}
+\maketitle
+\vspace{-2.2em}
+
+\section{Theory}
+
+\subsection{Grover's Algorithm}
+
+Grover's Algorithm finds an input $x$ for which $f(x)=1$, given $N=2^n$ possible inputs and $M$ inputs that satisfy the function~\cite{grover}. A classical search (linear search) needs $O(N/M)$ checks on average to find a solution, whereas Grover's algorithm needs only $O(\sqrt{N/M})$ oracle calls. This gives a quadratic speedup, and this gap widens as the search space grows.
+
+In our problem, we use a $4\times4$ map. The inputs are the squares of the map, and $f(x)=1$ when the walls of square $x$ match the robot's sensor reading. A $4\times4$ map has $N=16$ squares, so $n=4$ qubits are enough to label every square in binary. Squares are numbered from the top left corner, starting from $0000$, to the bottom right corner, ending at $1111$, as shown in Figure~\ref{fig:map}. The robot's sensor reading is also stored as four bits, one for each side in the order: north, east, south, west, where 1 means a wall and 0 means no wall or an open space (Figure~\ref{fig:reading}). For example, a robot in the top left corner feels walls to its north and west, so its reading will be $1001$. In an open room, no other square has this pattern, which means exactly one input satisfies the function, therefore $M=1$.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[b]{0.25\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.72]
+  \node[font=\scriptsize\ttfamily] at (0.5,3.5) {0000};
+  \node[font=\scriptsize\ttfamily] at (1.5,3.5) {0001};
+  \node[font=\scriptsize\ttfamily] at (2.5,3.5) {0010};
+  \node[font=\scriptsize\ttfamily] at (3.5,3.5) {0011};
+  \node[font=\scriptsize\ttfamily] at (0.5,2.5) {0100};
+  \node[font=\scriptsize\ttfamily] at (1.5,2.5) {0101};
+  \node[font=\scriptsize\ttfamily] at (2.5,2.5) {0110};
+  \node[font=\scriptsize\ttfamily] at (3.5,2.5) {0111};
+  \node[font=\scriptsize\ttfamily] at (0.5,1.5) {1000};
+  \node[font=\scriptsize\ttfamily] at (1.5,1.5) {1001};
+  \node[font=\scriptsize\ttfamily] at (2.5,1.5) {1010};
+  \node[font=\scriptsize\ttfamily] at (3.5,1.5) {1011};
+  \node[font=\scriptsize\ttfamily] at (0.5,0.5) {1100};
+  \node[font=\scriptsize\ttfamily] at (1.5,0.5) {1101};
+  \node[font=\scriptsize\ttfamily] at (2.5,0.5) {1110};
+  \node[font=\scriptsize\ttfamily] at (3.5,0.5) {1111};
+  \draw[gray!60] (0,0) grid (4,4);
+  \draw[line width=2pt] (0,0) rectangle (4,4);
+  \fill[blue!15,opacity=0.6] (0,3) rectangle (1,4);
+\end{tikzpicture}
+\caption{Square numbering (row bits, then column bits). The example square is shaded.}
+\label{fig:map}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.25\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.85]
+  \draw[gray!60,dashed] (0,0) rectangle (2,2);
+  \draw[line width=2.5pt] (0,0) -- (0,2) -- (2,2);
+  \node[above] at (1,2) {\small N = 1};
+  \node[right] at (2,1) {\small E = 0};
+  \node[below] at (1,0) {\small S = 0};
+  \node[left]  at (0,1) {\small W = 1};
+  \node at (1,1) {\small\ttfamily 1001};
+\end{tikzpicture}
+\caption{Sensor reading of the top left square (N, E, S, W; 1 = wall).}
+\label{fig:reading}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.43\textwidth}
+\centering
+\begin{quantikz}[row sep=0.25cm, column sep=0.3cm, font=\small]
+\lstick{$\ket{0}^{\otimes n}$} & \qwbundle{n} & \gate{H^{\otimes n}} & \gate{U_w}\gategroup[1,steps=2,style={dashed,rounded corners,inner xsep=3pt},background,label style={label position=above,anchor=south}]{repeat $k$ times} & \gate{D} & \meter{}
+\end{quantikz}
+\caption{General circuit for Grover's algorithm.}
+\label{fig:grover}
+\end{minipage}
+\end{figure}
+
+Figure~\ref{fig:grover} shows the general circuit for Grover's algorithm. In our problem, the register has $n=4$ qubits. The steps below follow the circuit from left to right for the robot in the top left corner.
+
+
+
+\paragraph{Step 1: Superpose over the map}
+For our map, we have $n=4$ qubits and $N=16$ squares, so the register starts from $\ket{0000}$. We apply a Hadamard gate to each of the four qubits, which spreads evenly over all 16 squares, $H^{\otimes 4}\ket{0000} = \frac{1}{4}\sum_{x=0}^{15}\ket{x}$. Every square now has an amplitude of $\frac14$, which gives each one a probability of $\frac{1}{16}$ of being measured. We then group the matching squares into $\ket{w}$ and the remaining squares into $\ket{r}$:
+\[ \ket{\psi_0} = \sin\theta\ket{w} + \cos\theta\ket{r}, \qquad \sin\theta = \sqrt{\frac{M}{N}} = \sqrt{\frac{1}{16}} = \frac14, \qquad \theta \approx 14.5^\circ. \]
+Here, the angle $\theta$ tells us how close the starting state already is to the answer, and the following steps work by increasing it.
+
+\paragraph{Step 2: Mark the matching square}
+We apply the oracle, which checks all 16 squares against the reading at once and flips the sign of every square that matches, $U_w\ket{x} = (-1)^{f(x)}\ket{x}$. Since only the corner matches, in this case, we get $a_{\text{corner}} = -\frac14$ and $a_{\text{other}} = +\frac14$. Since $(-\frac14)^2 = (\frac14)^2$, the probabilities stay the same, so the mark cannot be seen yet in a measurement.
+
+\paragraph{Step 3: Amplify the marked square}
+We apply the diffusion operator, which reflects every amplitude about the average amplitude $\bar a$, so each amplitude becomes $2\bar a - a$:
+\[ D = H^{\otimes n}\left(2\ket{0}^{\otimes n}\bra{0}^{\otimes n} - I\right)H^{\otimes n}, \qquad a \to 2\bar a - a. \]
+After the oracle, the average amplitude is $\bar a = \left(15\cdot\frac14 - \frac14\right)/16 = \frac{7}{32}$. Since the corner is well below this average, it is pushed well above it, while the other squares are pulled slightly below it:
+\[ a_{\text{corner}} = 2\cdot\frac{7}{32} + \frac14 = \frac{11}{16}, \qquad a_{\text{other}} = 2\cdot\frac{7}{32} - \frac14 = \frac{3}{16}. \]
+After one round, the corner's probability has therefore increased from $(\frac14)^2 \approx 6\%$ to $(\frac{11}{16})^2 \approx 47\%$, while every other square has fallen to about $(\frac{3}{16})^2 \approx 3.5\%$.
+
+\paragraph{Step 4: Iterate}
+We repeat Steps 2 and 3, and each iteration rotates the state by $2\theta$ towards the answer. To see why, note that both steps act only on the plane spanned by $\ket{w}$ and $\ket{r}$. The oracle flips the sign of $\ket{w}$ and keeps $\ket{r}$, so it is a reflection about $\ket{r}$. Since $H^{\otimes n}\ket{0}^{\otimes n} = \ket{\psi_0}$, the diffusion operator is $D = 2\ket{\psi_0}\bra{\psi_0} - I$, a reflection about $\ket{\psi_0}$. Two reflections about lines at angle $\theta$ to each other make a rotation by $2\theta$, so after $k$ iterations the state is $\sin((2k+1)\theta)\ket{w} + \cos((2k+1)\theta)\ket{r}$, and the probability of measuring the corner is
+\[ P_k = \sin^2\!\big((2k+1)\theta\big). \]
+This is highest when $(2k+1)\theta$ is closest to $90^\circ$, so the best number of iterations is~\cite{boyer}
+\[ k_{\text{best}} \approx \frac{\pi}{4}\sqrt{\frac{N}{M}} = \frac{\pi}{4}\sqrt{16} \approx 3. \]
+As Table~\ref{tab:pk} shows, each round raises the corner's probability until the third. After that, the state turns past the answer and the probability drops again.
+
+
+
+\paragraph{Step 5: Measure}
+We measure the four qubits after three rounds, which gives $P(0000) = \sin^2(7\theta) = 0.961$. Looking at Figure~\ref{fig:map}, $0000$ is the top left corner, so the robot has found itself using only 3 oracle calls, whereas a classical search could need up to 16 calls. If two squares had matches instead, i.e.\ $M=2$, the same formulas would give $\sin\theta = \sqrt{2/16} = \sqrt2/4$, $\theta \approx 20.7^\circ$, and the best number of iterations would drop to 2. Table~\ref{tab:predict} lists the predictions for every case we test, including the route search of Stage 2, which searches $N=64$ routes.
+
+\begin{table}[H]
+\begin{minipage}[t]{0.27\textwidth}
+\centering
+\captionof{table}{Theoretical $P_k$ for the corner ($N=16$, $M=1$).}
+\label{tab:pk}
+\begin{tabular}{cc}
+\toprule
+$k$ & $P_k$ \\
+\midrule
+0 & 6.3\% \\ 1 & 47.3\% \\ 2 & 90.8\% \\ 3 & \textbf{96.1\%} \\ 4 & 58.2\% \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.69\textwidth}
+\centering
+\captionof{table}{Theoretical predictions tested in the Results section.}
+\label{tab:predict}
+\begin{tabular}{lcccccc}
+\toprule
+Case & $N$ & $M$ & $\sin\theta$ & $\theta$ & $k_{\text{best}}$ & $P_{k_{\text{best}}}$ \\
+\midrule
+Stage 1, corner square & 16 & 1 & $1/4$ & $14.5^\circ$ & 3 & 0.961 \\
+Stage 1, edge square & 16 & 2 & $\sqrt2/4$ & $20.7^\circ$ & 2 & 0.945 \\
+Stage 1, interior square & 16 & 4 & $1/2$ & $30.0^\circ$ & 1 & 1.000 \\
+Stage 2, one good route & 64 & 1 & $1/8$ & $7.2^\circ$ & 6 & 0.997 \\
+Stage 2, two good routes & 64 & 2 & $\sqrt2/8$ & $10.2^\circ$ & 4 & 0.999 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\section{Implementation}
+
+We implemented both stages in Qiskit~\cite{qiskit}, following the steps from the theory section. The code for locating the robot is in \code{quantum/stage1.py}, and the code for planning its route home is in \code{quantum/stage2.py}. Each result in this report is produced by its own script in the \code{experiments/} folder, and the \code{tests/} folder contains 68 checks that confirm the circuits behave as the theory predicts. The code is available at \url{https://github.com/sathwikh38/justkeepswimming}, as well as instructions to run it.
+
+\paragraph{Who worked on what}
+\textbf{Sathwik Harapanahalli:} Designed and implemented both stages of the search in Qiskit. This covered the map encoding, the oracles implemented with Bennett's construction, the diffusion operator and the Grover iteration loop for locating the robot, and the route planning oracle. It also included the tests that check every oracle.
+\textbf{Taerin Kim:} Wrote the experiment scripts in \code{experiments/} and ran them to reproduce the results. Analyzed the measured success probabilities against the theoretical predictions and prepared the figures and tables in the Results section.
+
+\subsection{Stage 1: Locating the Robot}
+
+The circuit for locating the robot uses 8 qubits in total (Figure~\ref{fig:stage1}). Four of these are the position qubits, which hold the 16 squares of the map in superposition, and the other four are helper bits, known as the ancillas, which the oracle uses to hold the walls of each square. The circuit starts with a Hadamard gate on each position qubit, then repeats the oracle and the diffusion operator $k$ times, and finally measures the position qubits.
+
+\begin{figure}[H]
+\centering
+\begin{quantikz}[row sep=0.2cm,column sep=0.3cm,font=\small]
+\lstick{position} & \qwbundle{4} & \gate{H^{\otimes 4}} & \gate[2]{\text{Oracle}} & \gate{D} & \gate[2]{\text{Oracle}} & \gate{D} & \meter{} \\
+\lstick{walls (ancillas)} & \qwbundle{4} & & & & & &
+\end{quantikz}
+\caption{The Stage 1 circuit for the robot in the top left corner with $k=2$.}
+\label{fig:stage1}
+\end{figure}
+
+To build the diffusion operator, we needed to flip the sign of every state except $\ket{0000}$, which equals flipping only $\ket{0000}$ up to a global phase of $-1$. A multi-controlled Z gate can only flip the sign of $\ket{1111}$, so we placed X gates on all four qubits before and after it, which turns $\ket{0000}$ to $\ket{1111}$, and vice versa. Placed between two layers of Hadamard gates, this gives the full diffusion operator from Step 3.
+
+The oracle follows the three steps of Bennett's construction~\cite{bennett}, each built from a separate group of gates (Figure~\ref{fig:oracle1}). In the compute step, controlled X gates write each wall of the square into its helper qubit. In the compare step, X gates are placed on the helper qubits wherever the reading has a 0, so that all four helper qubits become 1 only when the walls match the reading. A multi-controlled Z gate then flips the sign of those squares. Finally, the uncompute step repeats the compute step, which returns the helper qubits to $\ket{0000}$. Because the sign is flipped directly on the helper qubits, the oracle does not need the extra qubit mentioned in the textbook version~\cite{nielsen}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.56\textwidth]{figures/circuit2_oracle_stage1.png}
+\caption{Inside the Stage 1 oracle for the corner reading, showing the compute, compare and uncompute steps.}
+\label{fig:oracle1}
+\end{figure}
+
+The main design choice was how to compute the walls, since this decides the size of the circuit. The most direct approach is a lookup, which uses one gate for every square and every wall. However, this checks each square separately, so it needs 618 two-qubit gates per call, and its size grows with the map. Instead, we wrote each wall as a short logic formula of the position qubits, which reduces the oracle to 62 two-qubit gates, which is ten times fewer than the lookup version. This works because many walls follow simple patterns. For example, in an open room, a square has a north wall exactly when both of its row qubits are 0, so a single gate can check it. Both versions use only the map and implement the same oracle, which the tests check. The noiseless results in this report use the lookup version.
+
+When the robot moves and senses again, the oracle also looks up the walls of the square the robot has moved to. Each extra reading adds four helper qubits, and the oracle only marks the squares that agree with every reading.
+
+\subsection{Stage 2: Planning the Route Home}
+
+Each move is stored in two qubits (00 = north, 01 = east, 10 = south, 11 = west), so a three-move route uses 6 qubits and there are N = 64 routes. We test it on an indoor map with internal walls, where one reading matches two squares, so the robot needs a route that reaches home from both.
+
+The route planning search uses the same steps as Stage 1, with 6 route qubits instead of 4 position qubits, so the diffusion operator is simply extended to six qubits. The main work therefore lies in the oracle, which has to simulate the robot's walk from every square it might be in and check whether each walk ends at home (Figure~\ref{fig:oracle2}).
+
+A direct version would need a new set of position qubits for every move of every walk, so we made four choices to keep the oracle to 12 qubits. First, the first two moves need no position qubits, because the starting square is known, so the square after two moves can be worked out directly from the first four route qubits. Second, the third move only needs a yes or no answer, so instead of storing the final square, the circuit records only whether the third move lands on home with a single flag qubit. Third, the ancillas are reused, i.e.\ the walk from the first possible square is simulated, recorded in a flag and then undone, which frees the same qubits for the walk from the second square. Finally, a controlled-Z gate on the two flags combines them into one sign flip, so a route is marked only when both walks reach home.
+
+\begin{figure}[tb]
+\centering
+\resizebox{\textwidth}{!}{\begin{quantikz}[row sep=0.2cm,column sep=0.2cm,font=\small]
+\lstick{route} & \qwbundle{6} & \gate[2]{\text{walk A}} & \gate[3]{\text{home?}\to ok_0} & \gate[2]{\text{undo A}} & \gate[2]{\text{walk B}} & \gate[4,nwires=3]{\text{home?}\to ok_1} & & \gate[4,nwires=3]{\text{undo } ok_1} & \gate[2]{\text{undo B}} & \gate[2]{\text{walk A}} & \gate[3]{\text{undo } ok_0} & \gate[2]{\text{undo A}} & \\
+\lstick{position} & \qwbundle{4} & & & & & & & & & & & & \\
+\lstick{$ok_0$} & & & & & & & \ctrl{1} & & & & & & \\
+\lstick{$ok_1$} & & & & & & & \control{} & & & & & &
+\end{quantikz}}
+\caption{The Stage 2 Bennett oracle for two possible starting squares A and B (12 qubits). Each walk is computed, copied into a flag and undone; the CZ on the flags marks routes where both walks reach home, and the last blocks return every helper qubit to $\ket{0}$.}
+\label{fig:oracle2}
+\end{figure}
+
+\section{Results}
+
+We ran every circuit on Qiskit's simulator, AerSimulator. We measured each one 4,000 times and compared the fraction of correct answers with the theoretical prediction $P_k = \sin^2((2k+1)\theta)$. Across all 35 measurements, the results match the theory within an average of 0.3 percentage points. Table~\ref{tab:results} compares each case at its best number of iterations, and Figures~\ref{fig:res1} and~\ref{fig:res2} show the full curves over $k$. Stage 1 runs use the lookup oracle. Stage 2 runs use the 12-qubit Bennett oracle of Figure~\ref{fig:oracle2}.
+
+\begin{table}[tb]
+\centering
+\caption{Noiseless results at the best number of iterations (4,000 shots each).}
+\label{tab:results}
+\begin{tabular}{lccccc}
+\toprule
+Case & $M$ & $k$ & Theory & Measured & Difference \\
+\midrule
+Open room, interior square & 4 & 1 & 1.000 & 1.000 & 0.000 \\
+Open room, edge square & 2 & 2 & 0.945 & 0.943 & $-0.002$ \\
+Open room, corner square & 1 & 3 & 0.961 & 0.960 & $-0.001$ \\
+Indoor map, one reading (two lookalikes) & 2 & 2 & 0.945 & 0.940 & $-0.006$ \\
+Indoor map, after one move east & 1 & 3 & 0.961 & 0.962 & 0.000 \\
+Stage 2, route from both starts (ENN) & 1 & 6 & 0.997 & 0.996 & $-0.001$ \\
+Stage 2, two good routes (WWN, WNW) & 2 & 4 & 0.999 & 0.999 & 0.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[tb]
+\centering
+\begin{minipage}[t]{0.37\textwidth}
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_stage1_noiseless_vs_theory.png}
+\caption{Stage 1, open room: measured success (dots) against $\sin^2((2k+1)\theta)$ (lines) for $M=1,2,4$.}
+\label{fig:res1}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.37\textwidth}
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_stage2_noiseless_vs_theory.png}
+\caption{Stage 2, route search over $N=64$ routes: measured success (dots) against theory (lines) for $M=1,2$.}
+\label{fig:res2}
+\end{minipage}
+\end{figure}
+
+The curves show the rotation from Step 4: success rises until $k_{\text{best}}$ and then falls, and a smaller $M$ needs more iterations. On the indoor map, one reading matches two squares, so the search returns both with nearly equal probability and the robot cannot tell which one it is on. After one move east and a second reading, only one square agrees with both readings, and the search finds it with probability 0.962.
+
+The remaining differences come from sampling. Each run estimates $P_k$ from 4,000 shots, so the measured fraction follows a binomial distribution with standard error $\sigma = \sqrt{P_k(1-P_k)/4000}$, which is at most 0.79 percentage points. 34 of the 35 measurements lie within $2\sigma$ of theory. The largest difference, 1.6 points for the interior square at $k=0$ (0.234 against 0.250), is $2.3\sigma$; with 35 measurements, one or two outside $2\sigma$ are expected by chance. When the theory gives $P_k = 1$ (the interior square at $k=1$ and $k=4$), every shot is correct, because a probability of 1 has no sampling spread. Since the simulator is noiseless, there are no gate or readout errors, so no difference is larger than sampling explains.
+
+\begin{thebibliography}{9}\footnotesize
+\setlength{\itemsep}{0pt}
+\bibitem{grover} L.~K. Grover, ``A fast quantum mechanical algorithm for database search,'' in \emph{Proc.\ 28th ACM Symposium on Theory of Computing (STOC)}, 1996, pp.~212--219.
+\bibitem{boyer} M.~Boyer, G.~Brassard, P.~H{\o}yer, and A.~Tapp, ``Tight bounds on quantum searching,'' \emph{Fortschritte der Physik}, vol.~46, no.~4--5, pp.~493--505, 1998.
+\bibitem{bennett} C.~H. Bennett, ``Logical reversibility of computation,'' \emph{IBM Journal of Research and Development}, vol.~17, no.~6, pp.~525--532, 1973.
+\bibitem{nielsen} M.~A. Nielsen and I.~L. Chuang, \emph{Quantum Computation and Quantum Information}, 10th anniversary ed. Cambridge University Press, 2010.
+\bibitem{qiskit} A.~Javadi-Abhari et al., ``Quantum computing with Qiskit,'' arXiv:2405.08810, 2024.
+\end{thebibliography}
+
+\section{AI Disclosure}
+
+Sathwik used Claude to brainstorm and draft the first code during the Qiskit Fall Fest hackathon. Taerin used Claude to typeset this report in Latex, draw Figures~\ref{fig:map}--\ref{fig:stage1} and~\ref{fig:oracle2}, and help draft the derivation in Step 4 and the discrepancy analysis in the Results section. All numbers in this report come from our own runs, which are stored in \code{results/} in the repository, and we checked every value against those files.
+
+\end{document}
